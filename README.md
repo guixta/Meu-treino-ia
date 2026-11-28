@@ -42,7 +42,7 @@ Haiku 5.5 são mais baratos).
 ## Usar no celular
 
 O app é publicado automaticamente no GitHub Pages a cada push na `main`
-(workflow em `.github/workflows/deploy.yml`): **https://guixta.github.io/meu-treino-ia/**
+(workflow em `.github/workflows/deploy.yml`): **https://guixta.github.io/Meu-treino-ia/**
 
 Abra o link no celular → compartilhar → "Adicionar à tela inicial". O app funciona como aplicativo (PWA) e abre
 offline; só a IA precisa de internet.
