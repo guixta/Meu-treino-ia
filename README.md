@@ -1,5 +1,7 @@
 # Meu Treino IA
 
+![Prévia](docs/preview.png)
+
 App pessoal de musculação com um treinador de IA (Claude). Ele monta blocos de treino a partir do seu perfil
 (corpo, rotina, limitações, objetivos), acompanha cada série que você registra e ajusta os treinos toda semana
 com base em evidência científica.
