@@ -3,6 +3,7 @@ import { chat, friendlyError } from "../lib/ai.ts";
 import { uid } from "../lib/store.ts";
 import type { AppData } from "../lib/types.ts";
 import { ErrorBox, type Update } from "./ui.tsx";
+import { Icon } from "./icons.tsx";
 
 const SUGGESTIONS = [
   "Como executar o agachamento sem sentir o joelho?",
@@ -55,7 +56,7 @@ export function Coach({ data, update }: { data: AppData; update: Update }) {
           <p className="muted small">Pergunte qualquer coisa sobre seus treinos. O coach conhece seu perfil, plano e histórico.</p>
           <div className="stack">
             {SUGGESTIONS.map((s) => (
-              <button key={s} className="block" style={{ textAlign: "left", fontWeight: 500 }} onClick={() => send(s)}>
+              <button key={s} className="block" style={{ justifyContent: "flex-start", textAlign: "left", fontWeight: 500, fontSize: 15, borderRadius: 18 }} onClick={() => send(s)}>
                 {s}
               </button>
             ))}
@@ -69,7 +70,7 @@ export function Coach({ data, update }: { data: AppData; update: Update }) {
             {m.role === "user" && (
               <div style={{ textAlign: "right" }}>
                 <button className="ghost icon small" style={{ color: "inherit", borderColor: "rgba(0,0,0,.2)", marginTop: 6 }} onClick={() => remember(m.content)} title="Guardar na memória do coach">
-                  📌 lembrar
+                  <Icon name="plus" size={12} /> lembrar
                 </button>
               </div>
             )}
@@ -93,7 +94,7 @@ export function Coach({ data, update }: { data: AppData; update: Update }) {
             }}
           />
           <button className="primary" onClick={() => send(text)} disabled={streaming != null || !data.settings.apiKey}>
-            ➤
+            <Icon name="arrowUp" size={22} strokeWidth={2.5} />
           </button>
         </div>
       </div>

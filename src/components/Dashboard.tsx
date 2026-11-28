@@ -16,6 +16,7 @@ import { effectivePrescription, schemeFor } from "../lib/progression.ts";
 import { activePlan } from "../lib/store.ts";
 import type { AppData } from "../lib/types.ts";
 import { History } from "./Progress.tsx";
+import { Icon } from "./icons.tsx";
 import { ChartCard, ColumnChart, fmt, LineArea, Ring, Sparkline, StripedProgress } from "./charts.tsx";
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -227,10 +228,13 @@ export function Dashboard({ data }: { data: AppData }) {
           <ul className="clean">
             {prs.map((p, i) => (
               <li key={i} className="spread">
-                <div>
-                  <div>🏆 {p.name}</div>
+                <div className="row" style={{ gap: 10 }}>
+                  <div className="icon-bubble" style={{ width: 36, height: 36, borderRadius: 12 }}><Icon name="trophy" size={18} /></div>
+                  <div>
+                  <div>{p.name}</div>
                   <div className="small muted">
                     {ddmm(p.date)} · {p.set}
+                  </div>
                   </div>
                 </div>
                 <strong>{fmt(p.e1rm, "kg")}</strong>

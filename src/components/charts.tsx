@@ -1,6 +1,7 @@
 // Gráficos em SVG puro (sem bibliotecas). Série única na cor de destaque,
 // referências (metas/faixas) em cinza neutro. Toque ou passe o dedo para ver o valor.
 import { useState, type ReactNode } from "react";
+import { Icon } from "./icons.tsx";
 
 export interface Pt {
   label: string;
@@ -263,12 +264,12 @@ export function ChartCard({
         <div className="row" style={{ gap: 4 }}>
           {info && (
             <button className={`chip ${mode === "info" ? "on" : ""}`} onClick={() => setMode(mode === "info" ? "chart" : "info")} aria-label="Base técnica">
-              ⓘ
+              <Icon name="info" size={16} />
             </button>
           )}
           {table && (
             <button className={`chip ${mode === "table" ? "on" : ""}`} onClick={() => setMode(mode === "table" ? "chart" : "table")} aria-label="Ver dados em tabela">
-              ☰
+              <Icon name="table" size={16} />
             </button>
           )}
         </div>

@@ -3,6 +3,9 @@ import { effectivePrescription, lastPerformance, schemeFor, suggestNext } from "
 import { finishSession, uid } from "../lib/store.ts";
 import type { AppData, LoggedExercise, Plan, PlanDay, PlanExercise, Session } from "../lib/types.ts";
 import { Field, num, type Update } from "./ui.tsx";
+import { Icon, type IconName } from "./icons.tsx";
+
+const KIND_ICON: Record<string, IconName> = { subir: "arrowUp", reduzir: "arrowDown", deload: "moon", manter: "target", descobrir: "sparkle" };
 
 /** Exercício efetivo (considera troca por substituto feita durante o treino). */
 function effectiveExercise(pe: PlanExercise, le: LoggedExercise): PlanExercise {
@@ -83,14 +86,21 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
 
   return (
     <div>
-      <div className="spread">
-        <div>
-          <h1>{day.name}</h1>
-          <p className="muted small">
-            Semana {draft.week} · RIR alvo {scheme.targetRir}
-            {scheme.isDeload ? " · DELOAD" : ""} · {doneSets}/{totalSets} séries
-          </p>
+      <div className="workout-top">
+        <div className="spread">
+          <div style={{ minWidth: 0 }}>
+            <div className="small muted">
+              Semana {draft.week} · RIR alvo {scheme.targetRir}
+              {scheme.isDeload ? " · deload" : ""}
+            </div>
+            <div className="ellipsis" style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.03em" }}>{day.name}</div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontWeight: 800, fontSize: 20 }}>{doneSets}/{totalSets}</div>
+            <div className="small muted">séries</div>
+          </div>
         </div>
+        <div className="progress-thin"><span style={{ width: `${totalSets ? (doneSets / totalSets) * 100 : 0}%` }} /></div>
       </div>
       {scheme.note && <p className="small muted">{scheme.note}</p>}
       {day.warmup && (
@@ -107,15 +117,23 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
         const pres = effectivePrescription(pe, scheme);
         return (
           <div key={i} className="card">
-            <div className="spread">
-              <h3>{le.name}</h3>
+            <div className="ex-head">
+              <div className={`ex-num ${le.sets.length && le.sets.every((x) => x.done) ? "done" : ""}`}>
+                {le.sets.length && le.sets.every((x) => x.done) ? <Icon name="check" size={18} /> : i + 1}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <h3 className="ellipsis">{le.name}</h3>
+                <div className="small muted">
+                  {pres.sets} × {ex.repMin}-{ex.repMax} · RIR {pres.rir} · <Icon name="timer" size={12} /> {Math.round((ex.restSec / 60) * 10) / 10} min
+                </div>
+              </div>
               <span className="pill">{pe.primaryMuscle}</span>
             </div>
             {le.substitutedFrom && <p className="small muted">No lugar de {le.substitutedFrom}</p>}
-            <p className="small muted">
-              {pres.sets} × {ex.repMin}-{ex.repMax} reps · RIR {pres.rir} · descanso {Math.round(ex.restSec / 60 * 10) / 10} min
-            </p>
-            <div className={`target ${sug.kind}`}>{sug.message}</div>
+            <div className={`target ${sug.kind}`}>
+              <Icon name={KIND_ICON[sug.kind] ?? "target"} size={16} />
+              <span>{sug.message}</span>
+            </div>
             {last && (
               <p className="small muted" style={{ marginTop: 6 }}>
                 Última vez: {last.sets.filter((s) => s.done).map((s) => `${s.weightKg}×${s.reps}${s.rir != null ? "@" + s.rir : ""}`).join(", ")}
@@ -130,7 +148,7 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
               <span />
             </div>
             {le.sets.map((s, k) => (
-              <div key={k} className="set-row">
+              <div key={k} className={`set-row ${s.done ? "done" : ""}`}>
                 <span className="n">{k + 1}</span>
                 <input
                   inputMode="decimal"
@@ -173,7 +191,7 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
                     if (willBeDone) setRestEnd(Date.now() + ex.restSec * 1000);
                   }}
                 >
-                  ✓
+                  <Icon name="check" size={20} strokeWidth={2.5} />
                 </button>
               </div>
             ))}
@@ -183,11 +201,11 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
                 className="ghost icon small"
                 onClick={() => setEx(i, (x) => ({ ...x, sets: [...x.sets, { ...(x.sets.at(-1) ?? { weightKg: sug.weightKg, reps: null, rir: null }), done: false }] }))}
               >
-                + série
+                <Icon name="plus" size={14} /> série
               </button>
               {le.sets.length > 1 && (
                 <button type="button" className="ghost icon small" onClick={() => setEx(i, (x) => ({ ...x, sets: x.sets.slice(0, -1) }))}>
-                  − série
+                  <Icon name="minus" size={14} /> série
                 </button>
               )}
               {pe.substitutes.length > 0 && (
@@ -215,7 +233,7 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
               )}
             </div>
             <details>
-              <summary>Execução e porquê</summary>
+              <summary><Icon name="info" size={14} style={{ verticalAlign: -2 }} /> Execução e porquê</summary>
               <p className="small">{pe.technique}</p>
               <p className="small muted">{pe.why}</p>
             </details>
@@ -280,9 +298,10 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
 
       {restEnd && (
         <div className="timer" role="timer">
-          <span>Descanso {fmtTime(Math.max(0, Math.ceil((restEnd - now) / 1000)))}</span>
+          <Icon name="timer" size={20} />
+          <span>{fmtTime(Math.max(0, Math.ceil((restEnd - now) / 1000)))}</span>
           <button onClick={() => setRestEnd(restEnd + 30_000)}>+30s</button>
-          <button onClick={() => setRestEnd(null)}>✕</button>
+          <button onClick={() => setRestEnd(null)} aria-label="Fechar timer"><Icon name="close" size={16} /></button>
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import { activePlan, applyReview, blockFinished, uid } from "../lib/store.ts";
 import type { AppData, CheckIn, WeeklyReview } from "../lib/types.ts";
 import { PlanGenerator } from "./PlanGenerator.tsx";
 import { ErrorBox, Field, Loading, num, Scale, type Update } from "./ui.tsx";
+import { Icon } from "./icons.tsx";
 
 function ReviewCard({ r }: { r: WeeklyReview }) {
   return (
@@ -183,7 +184,7 @@ export function Week({ data, update }: { data: AppData; update: Update }) {
       {plan.days.map((d) => (
         <details key={d.id} className="card">
           <summary style={{ color: "var(--text)", fontSize: 15, margin: 0 }}>
-            {done.has(d.id) ? "✓ " : ""}
+            {done.has(d.id) && <Icon name="check" size={16} style={{ color: "var(--accent)", verticalAlign: -3, marginRight: 4 }} />}
             <strong>{d.name}</strong> <span className="muted">· {d.focus}</span>
           </summary>
           <ul className="clean">
