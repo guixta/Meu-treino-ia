@@ -27,7 +27,6 @@ progressão, deload, seleção de exercícios, descanso, segurança).
 ## Rodar
 
 ```bash
-cd app-fitness
 npm install
 npm run dev      # abre em http://localhost:5173
 npm test         # testes da lógica de progressão e das métricas
@@ -42,8 +41,11 @@ Haiku 5.5 são mais baratos).
 
 ## Usar no celular
 
-Publique a pasta `dist/` em qualquer hospedagem estática (GitHub Pages, Netlify, Vercel) e abra o link no
-celular → "Adicionar à tela inicial". O app funciona como aplicativo (PWA) e abre offline; só a IA precisa de internet.
+O app é publicado automaticamente no GitHub Pages a cada push na `main`
+(workflow em `.github/workflows/deploy.yml`): **https://guixta.github.io/meu-treino-ia/**
+
+Abra o link no celular → compartilhar → "Adicionar à tela inicial". O app funciona como aplicativo (PWA) e abre
+offline; só a IA precisa de internet.
 
 ## Seus dados
 
