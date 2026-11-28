@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useState } from "react";
+import { effectivePrescription, lastPerformance, schemeFor, suggestNext } from "../lib/progression.ts";
+import { finishSession, uid } from "../lib/store.ts";
+import type { AppData, LoggedExercise, Plan, PlanDay, PlanExercise, Session } from "../lib/types.ts";
+import { Field, num, type Update } from "./ui.tsx";
+
+/** Exercício efetivo (considera troca por substituto feita durante o treino). */
+function effectiveExercise(pe: PlanExercise, le: LoggedExercise): PlanExercise {
+  if (!le.substitutedFrom) return pe;
+  return { ...pe, id: "sub:" + le.name, name: le.name, suggestedStartKg: 0, coachLoadKg: null };
+}
+
+export function buildDraft(data: AppData, plan: Plan, day: PlanDay): Session {
+  const scheme = schemeFor(plan);
+  return {
+    id: uid(),
+    planId: plan.id,
+    week: plan.currentWeek,
+    dayId: day.id,
+    dayName: day.name,
+    startedAt: new Date().toISOString(),
+    exercises: day.exercises.map((ex) => {
+      const { sets } = effectivePrescription(ex, scheme);
+      const sug = suggestNext(ex, lastPerformance(data.sessions, ex), scheme);
+      return {
+        exerciseId: ex.id,
+        name: ex.name,
+        note: "",
+        sets: Array.from({ length: sets }, () => ({ weightKg: sug.weightKg, reps: null, rir: null, done: false })),
+      };
+    }),
+    sessionRpe: null,
+    painNotes: "",
+    notes: "",
+  };
+}
+
+function fmtTime(s: number) {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export function Workout({ data, update, plan, draft }: { data: AppData; update: Update; plan: Plan; draft: Session }) {
+  const day = plan.days.find((d) => d.id === draft.dayId);
+  const scheme = schemeFor(plan, draft.week);
+  const [restEnd, setRestEnd] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [finishing, setFinishing] = useState(false);
+
+  useEffect(() => {
+    if (!restEnd) return;
+    const t = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= restEnd) {
+        setRestEnd(null);
+        navigator.vibrate?.([200, 100, 200]);
+      }
+    }, 250);
+    return () => clearInterval(t);
+  }, [restEnd]);
+
+  const setDraft = (fn: (s: Session) => Session) => update((d) => (d.draft ? { ...d, draft: fn(d.draft) } : d));
+  const setEx = (i: number, fn: (e: LoggedExercise) => LoggedExercise) =>
+    setDraft((s) => ({ ...s, exercises: s.exercises.map((e, j) => (j === i ? fn(e) : e)) }));
+
+  const suggestions = useMemo(
+    () =>
+      draft.exercises.map((le) => {
+        const pe = day?.exercises.find((x) => x.id === le.exerciseId);
+        if (!pe) return null;
+        const ex = effectiveExercise(pe, le);
+        const last = lastPerformance(data.sessions, ex, draft.id);
+        return { pe, ex, last, sug: suggestNext(ex, last, scheme) };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft.exercises.map((e) => e.name).join("|"), data.sessions.length, plan.id],
+  );
+
+  if (!day) return <p>Treino não encontrado no plano.</p>;
+
+  const doneSets = draft.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
+  const totalSets = draft.exercises.reduce((a, e) => a + e.sets.length, 0);
+
+  return (
+    <div>
+      <div className="spread">
+        <div>
+          <h1>{day.name}</h1>
+          <p className="muted small">
+            Semana {draft.week} · RIR alvo {scheme.targetRir}
+            {scheme.isDeload ? " · DELOAD" : ""} · {doneSets}/{totalSets} séries
+          </p>
+        </div>
+      </div>
+      {scheme.note && <p className="small muted">{scheme.note}</p>}
+      {day.warmup && (
+        <details className="card">
+          <summary>Aquecimento</summary>
+          <p className="small">{day.warmup}</p>
+        </details>
+      )}
+
+      {draft.exercises.map((le, i) => {
+        const info = suggestions[i];
+        if (!info) return null;
+        const { pe, ex, last, sug } = info;
+        const pres = effectivePrescription(pe, scheme);
+        return (
+          <div key={i} className="card">
+            <div className="spread">
+              <h3>{le.name}</h3>
+              <span className="pill">{pe.primaryMuscle}</span>
+            </div>
+            {le.substitutedFrom && <p className="small muted">No lugar de {le.substitutedFrom}</p>}
+            <p className="small muted">
+              {pres.sets} × {ex.repMin}-{ex.repMax} reps · RIR {pres.rir} · descanso {Math.round(ex.restSec / 60 * 10) / 10} min
+            </p>
+            <div className={`target ${sug.kind}`}>{sug.message}</div>
+            {last && (
+              <p className="small muted" style={{ marginTop: 6 }}>
+                Última vez: {last.sets.filter((s) => s.done).map((s) => `${s.weightKg}×${s.reps}${s.rir != null ? "@" + s.rir : ""}`).join(", ")}
+              </p>
+            )}
+
+            <div className="set-row head">
+              <span>#</span>
+              <span>kg</span>
+              <span>reps</span>
+              <span>RIR</span>
+              <span />
+            </div>
+            {le.sets.map((s, k) => (
+              <div key={k} className="set-row">
+                <span className="n">{k + 1}</span>
+                <input
+                  inputMode="decimal"
+                  value={s.weightKg ?? ""}
+                  placeholder={sug.weightKg != null ? String(sug.weightKg) : "kg"}
+                  onChange={(e) => setEx(i, (x) => ({ ...x, sets: x.sets.map((y, z) => (z === k ? { ...y, weightKg: num(e.target.value) } : y)) }))}
+                />
+                <input
+                  inputMode="numeric"
+                  value={s.reps ?? ""}
+                  placeholder={String(sug.targetReps)}
+                  onChange={(e) => setEx(i, (x) => ({ ...x, sets: x.sets.map((y, z) => (z === k ? { ...y, reps: num(e.target.value) } : y)) }))}
+                />
+                <input
+                  inputMode="numeric"
+                  value={s.rir ?? ""}
+                  placeholder={String(pres.rir)}
+                  onChange={(e) => setEx(i, (x) => ({ ...x, sets: x.sets.map((y, z) => (z === k ? { ...y, rir: num(e.target.value) } : y)) }))}
+                />
+                <button
+                  type="button"
+                  className={`check ${s.done ? "on" : ""}`}
+                  aria-label="Concluir série"
+                  onClick={() => {
+                    const willBeDone = !s.done;
+                    setEx(i, (x) => ({
+                      ...x,
+                      sets: x.sets.map((y, z) =>
+                        z === k
+                          ? {
+                              ...y,
+                              done: willBeDone,
+                              // tocar ✓ sem preencher = fez o que estava prescrito
+                              weightKg: y.weightKg ?? sug.weightKg,
+                              reps: y.reps ?? (willBeDone ? sug.targetReps : null),
+                            }
+                          : y,
+                      ),
+                    }));
+                    if (willBeDone) setRestEnd(Date.now() + ex.restSec * 1000);
+                  }}
+                >
+                  ✓
+                </button>
+              </div>
+            ))}
+            <div className="row wrap" style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                className="ghost icon small"
+                onClick={() => setEx(i, (x) => ({ ...x, sets: [...x.sets, { ...(x.sets.at(-1) ?? { weightKg: sug.weightKg, reps: null, rir: null }), done: false }] }))}
+              >
+                + série
+              </button>
+              {le.sets.length > 1 && (
+                <button type="button" className="ghost icon small" onClick={() => setEx(i, (x) => ({ ...x, sets: x.sets.slice(0, -1) }))}>
+                  − série
+                </button>
+              )}
+              {pe.substitutes.length > 0 && (
+                <select
+                  style={{ width: "auto", flex: 1, padding: "7px 8px" }}
+                  value=""
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (!v) return;
+                    setEx(i, (x) => ({
+                      ...x,
+                      name: v === pe.name ? pe.name : v,
+                      substitutedFrom: v === pe.name ? undefined : pe.name,
+                      sets: x.sets.map((y) => ({ ...y, weightKg: null, done: false })),
+                    }));
+                  }}
+                >
+                  <option value="">Trocar exercício…</option>
+                  {[pe.name, ...pe.substitutes].filter((n) => n !== le.name).map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <details>
+              <summary>Execução e porquê</summary>
+              <p className="small">{pe.technique}</p>
+              <p className="small muted">{pe.why}</p>
+            </details>
+            <input
+              style={{ marginTop: 8 }}
+              placeholder="Observação (dor, pegada, aparelho...)"
+              value={le.note}
+              onChange={(e) => setEx(i, (x) => ({ ...x, note: e.target.value }))}
+            />
+          </div>
+        );
+      })}
+
+      {!finishing ? (
+        <div className="stack">
+          <button className="primary block" onClick={() => setFinishing(true)}>
+            Finalizar treino
+          </button>
+          <button
+            className="ghost block danger"
+            onClick={() => confirm("Descartar este treino? Nada será salvo.") && update((d) => ({ ...d, draft: null }))}
+          >
+            Descartar treino
+          </button>
+        </div>
+      ) : (
+        <div className="card accent">
+          <h3>Como foi?</h3>
+          <Field label="Esforço geral da sessão (RPE 1-10)">
+            <div className="scale">
+              {[5, 6, 7, 8, 9, 10].map((n) => (
+                <button key={n} type="button" className={draft.sessionRpe === n ? "on" : ""} onClick={() => setDraft((s) => ({ ...s, sessionRpe: n }))}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="Sentiu alguma dor articular ou incômodo?">
+            <input value={draft.painNotes} onChange={(e) => setDraft((s) => ({ ...s, painNotes: e.target.value }))} placeholder="ex.: ombro direito no desenvolvimento" />
+          </Field>
+          <Field label="Observações">
+            <textarea value={draft.notes} onChange={(e) => setDraft((s) => ({ ...s, notes: e.target.value }))} placeholder="Energia, sono da noite anterior, academia cheia..." />
+          </Field>
+          <button
+            className="primary block"
+            onClick={() =>
+              update((d) => {
+                if (!d.draft) return d;
+                const cleaned: Session = {
+                  ...d.draft,
+                  finishedAt: new Date().toISOString(),
+                  exercises: d.draft.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })),
+                };
+                return { ...finishSession(d, cleaned), draft: null };
+              })
+            }
+          >
+            Salvar treino
+          </button>
+        </div>
+      )}
+
+      {restEnd && (
+        <div className="timer" role="timer">
+          <span>Descanso {fmtTime(Math.max(0, Math.ceil((restEnd - now) / 1000)))}</span>
+          <button onClick={() => setRestEnd(restEnd + 30_000)}>+30s</button>
+          <button onClick={() => setRestEnd(null)}>✕</button>
+        </div>
+      )}
+    </div>
+  );
+}
