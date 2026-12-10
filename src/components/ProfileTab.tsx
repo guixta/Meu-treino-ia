@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { friendlyError, MODELS, testConnection } from "../lib/ai.ts";
 import { emptyData, exportJson, importJson, uid } from "../lib/store.ts";
-import type { AppData } from "../lib/types.ts";
+import type { AppData, Reminders } from "../lib/types.ts";
+import { buildIcs, suggestedDays, WEEKDAYS } from "../lib/reminders.ts";
 import { EMPTY_PROFILE, ProfileForm } from "./ProfileForm.tsx";
 import { Field, type Update } from "./ui.tsx";
 
@@ -28,7 +29,7 @@ export function ProfileTab({ data, update }: { data: AppData; update: Update }) 
   return (
     <div>
       <h1>Perfil</h1>
-      <div className="row" style={{ marginBottom: 14 }}>
+      <div className="segmented">
         {(["perfil", "memoria", "config"] as const).map((s) => (
           <button key={s} className={section === s ? "primary" : ""} onClick={() => setSection(s)}>
             {s === "perfil" ? "Meus dados" : s === "memoria" ? "Memória" : "Configurações"}
@@ -125,6 +126,8 @@ export function ProfileTab({ data, update }: { data: AppData; update: Update }) 
             )}
           </div>
 
+          <RemindersCard data={data} update={update} />
+
           <div className="card">
             <h3>Backup</h3>
             <p className="small muted">Seus dados ficam no navegador deste aparelho. Exporte de vez em quando para não perder nada.</p>
@@ -172,6 +175,82 @@ export function ProfileTab({ data, update }: { data: AppData; update: Update }) 
             </button>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+const ALERTS = [
+  { v: 0, label: "Na hora" },
+  { v: 15, label: "15 min antes" },
+  { v: 30, label: "30 min antes" },
+  { v: 60, label: "1 h antes" },
+];
+
+/** Abre o arquivo de calendário: no iPhone o Safari mostra "Adicionar tudo" ao Calendário. */
+function openCalendarFile(ics: string) {
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (isIos) {
+    window.location.href = url;
+  } else {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "treinos.ics";
+    a.click();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function RemindersCard({ data, update }: { data: AppData; update: Update }) {
+  const saved = data.reminders;
+  const r: Reminders = saved.days.length ? saved : { ...saved, days: suggestedDays(data.profile?.daysPerWeek ?? 3) };
+  const [added, setAdded] = useState(false);
+  const set = (patch: Partial<Reminders>) => {
+    setAdded(false);
+    update((d) => ({ ...d, reminders: { ...r, ...patch } }));
+  };
+  const toggle = (day: number) => set({ days: r.days.includes(day) ? r.days.filter((x) => x !== day) : [...r.days, day].sort() });
+  return (
+    <div className="card">
+      <h3>Lembretes de treino</h3>
+      <p className="small muted">
+        Escolha os dias e o horário. O app cria eventos semanais no calendário do seu celular, e é o calendário que te avisa, mesmo com o app fechado.
+      </p>
+      <label>Dias</label>
+      <div className="row" style={{ gap: 6, marginBottom: 14 }}>
+        {WEEKDAYS.map((w, i) => (
+          <button key={w} type="button" className={`chip day-chip ${r.days.includes(i) ? "on" : ""}`} onClick={() => toggle(i)} aria-pressed={r.days.includes(i)}>
+            {w}
+          </button>
+        ))}
+      </div>
+      <div className="grid2" style={{ gap: 10 }}>
+        <Field label="Horário">
+          <input type="time" value={r.time} onChange={(e) => set({ time: e.target.value || "18:00" })} />
+        </Field>
+        <Field label="Avisar">
+          <select value={r.alertMin} onChange={(e) => set({ alertMin: Number(e.target.value) })}>
+            {ALERTS.map((a) => <option key={a.v} value={a.v}>{a.label}</option>)}
+          </select>
+        </Field>
+      </div>
+      <button
+        className="primary block"
+        disabled={!r.days.length}
+        onClick={() => {
+          update((d) => ({ ...d, reminders: r }));
+          openCalendarFile(buildIcs(r, data.profile?.sessionMinutes ?? 60, location.href.split("#")[0]));
+          setAdded(true);
+        }}
+      >
+        Adicionar ao calendário
+      </button>
+      {added && (
+        <p className="small muted" style={{ marginTop: 8 }}>
+          No iPhone, toque em <b>Adicionar tudo</b> na tela que abrir. Se mudar dias ou horário, apague os eventos antigos “🏋️ Treino” no Calendário e adicione de novo.
+        </p>
       )}
     </div>
   );

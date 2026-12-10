@@ -20,6 +20,11 @@ com base em evidência científica.
    semana, 1RM estimado por exercício, recordes, proximidade da falha (RIR), prontidão e peso corporal. Cada
    gráfico tem um botão ⓘ com a base técnica e um ☰ com os dados em tabela.
 7. **Coach**: chat para tirar dúvidas; ele conhece seu perfil, plano e histórico.
+8. **Demonstrações**: cada exercício tem uma ficha com fotos animadas da execução (posição inicial ↔ final), passos,
+   o porquê e um atalho para vídeos. As fotos vêm do [Free Exercise DB](https://github.com/yuhonas/free-exercise-db)
+   (domínio público); a IA associa os nomes do seu plano ao catálogo uma vez e o app guarda o resultado.
+9. **Lembretes**: escolha dias e horário em Perfil → Configurações e adicione os treinos ao calendário do celular
+   (arquivo .ics com eventos semanais e alerta), que avisa mesmo com o app fechado.
 
 A base científica que o coach segue está em `src/lib/knowledge.ts` (volume, frequência, proximidade da falha,
 progressão, deload, seleção de exercícios, descanso, segurança).

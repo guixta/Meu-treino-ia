@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Coach } from "./components/Coach.tsx";
 import { EMPTY_PROFILE, ProfileForm } from "./components/ProfileForm.tsx";
 import { ProfileTab } from "./components/ProfileTab.tsx";
 import { Dashboard } from "./components/Dashboard.tsx";
 import { Today } from "./components/Today.tsx";
 import { Week } from "./components/Week.tsx";
-import { loadData, saveData } from "./lib/store.ts";
+import { activePlan, loadData, saveData } from "./lib/store.ts";
+import { matchDemos } from "./lib/ai.ts";
+import { mergeDemos, unmatchedNames } from "./lib/demos.ts";
 import { Icon, type IconName } from "./components/icons.tsx";
 import type { AppData } from "./lib/types.ts";
 
@@ -26,6 +28,21 @@ export function App() {
 
   useEffect(() => { saveData(data); }, [data]);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
+
+  // Busca, em segundo plano, as demonstrações dos exercícios do bloco ativo que ainda não têm imagem associada.
+  const demoSync = useRef(false);
+  const plan = activePlan(data);
+  const pendingDemos = unmatchedNames(data, plan).join("|");
+  useEffect(() => {
+    if (!pendingDemos || !data.settings.apiKey || demoSync.current) return;
+    const names = pendingDemos.split("|");
+    demoSync.current = true;
+    matchDemos(data, names)
+      .then(({ matches, validIds }) => update((d) => mergeDemos(d, names, matches, validIds)))
+      .catch((e) => console.warn("Demonstrações indisponíveis agora:", e))
+      .finally(() => { demoSync.current = false; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDemos, data.settings.apiKey]);
 
   if (!data.profile && !started) {
     return (

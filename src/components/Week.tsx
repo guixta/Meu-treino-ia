@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { friendlyError, weeklyReview } from "../lib/ai.ts";
 import { schemeFor, weekDoneDays, weeklyVolume } from "../lib/progression.ts";
 import { activePlan, applyReview, blockFinished, uid } from "../lib/store.ts";
@@ -6,6 +6,7 @@ import type { AppData, CheckIn, WeeklyReview } from "../lib/types.ts";
 import { PlanGenerator } from "./PlanGenerator.tsx";
 import { ErrorBox, Field, Loading, num, Scale, type Update } from "./ui.tsx";
 import { Icon } from "./icons.tsx";
+import { DemoThumb, ExerciseSheet, type ExerciseInfo } from "./ExerciseSheet.tsx";
 
 function ReviewCard({ r }: { r: WeeklyReview }) {
   return (
@@ -113,6 +114,8 @@ function CheckInForm({ data, update }: { data: AppData; update: Update }) {
 export function Week({ data, update }: { data: AppData; update: Update }) {
   const plan = activePlan(data);
   const [showCheckin, setShowCheckin] = useState(false);
+  const [sheet, setSheet] = useState<ExerciseInfo | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
   if (!plan) return <PlanGenerator data={data} update={update} title="Nenhum bloco ativo" cta="Gerar plano" />;
 
   const scheme = schemeFor(plan);
@@ -190,13 +193,16 @@ export function Week({ data, update }: { data: AppData; update: Update }) {
           <ul className="clean">
             {d.exercises.map((e) => (
               <li key={e.id}>
-                <div className="spread">
-                  <strong>{e.name}</strong>
-                  <span className="small muted">
-                    {e.sets}×{e.repMin}-{e.repMax} · RIR {e.targetRir}
+                <button type="button" className="link-row ex-line" onClick={() => setSheet({ name: e.name, primaryMuscle: e.primaryMuscle, secondaryMuscles: e.secondaryMuscles, technique: e.technique, why: e.why })}>
+                  <DemoThumb data={data} name={e.name} size={44} />
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <strong style={{ display: "block" }}>{e.name}</strong>
+                    <span className="small muted">
+                      {e.sets}×{e.repMin}-{e.repMax} · RIR {e.targetRir} · {e.primaryMuscle}
+                    </span>
                   </span>
-                </div>
-                <div className="small muted">{e.why}</div>
+                  <Icon name="chevron" size={16} style={{ color: "var(--muted)", flex: "none" }} />
+                </button>
               </li>
             ))}
           </ul>
@@ -235,6 +241,7 @@ export function Week({ data, update }: { data: AppData; update: Update }) {
           <PlanGenerator data={data} update={update} title="Gerar novo bloco" cta="Substituir bloco atual" />
         </details>
       )}
+      {sheet && <ExerciseSheet data={data} info={sheet} onClose={closeSheet} />}
     </div>
   );
 }

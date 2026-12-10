@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { effectivePrescription, lastPerformance, schemeFor, suggestNext } from "../lib/progression.ts";
 import { finishSession, uid } from "../lib/store.ts";
 import type { AppData, LoggedExercise, Plan, PlanDay, PlanExercise, Session } from "../lib/types.ts";
 import { Field, num, type Update } from "./ui.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { DemoThumb, ExerciseSheet, type ExerciseInfo } from "./ExerciseSheet.tsx";
 
 const KIND_ICON: Record<string, IconName> = { subir: "arrowUp", reduzir: "arrowDown", deload: "moon", manter: "target", descobrir: "sparkle" };
 
@@ -11,6 +12,19 @@ const KIND_ICON: Record<string, IconName> = { subir: "arrowUp", reduzir: "arrowD
 function effectiveExercise(pe: PlanExercise, le: LoggedExercise): PlanExercise {
   if (!le.substitutedFrom) return pe;
   return { ...pe, id: "sub:" + le.name, name: le.name, suggestedStartKg: 0, coachLoadKg: null };
+}
+
+/** Dados da ficha de execução; para substitutos, mostra o nome trocado e as dicas do original. */
+function infoFor(pe: PlanExercise, currentName: string): ExerciseInfo {
+  const isSub = currentName.trim().toLowerCase() !== pe.name.trim().toLowerCase();
+  return {
+    name: currentName,
+    primaryMuscle: pe.primaryMuscle,
+    secondaryMuscles: pe.secondaryMuscles,
+    technique: pe.technique,
+    why: isSub ? undefined : pe.why,
+    substituteOf: isSub ? pe.name : undefined,
+  };
 }
 
 export function buildDraft(data: AppData, plan: Plan, day: PlanDay): Session {
@@ -49,6 +63,8 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
   const [restEnd, setRestEnd] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
+  const [sheet, setSheet] = useState<ExerciseInfo | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
     if (!restEnd) return;
@@ -105,7 +121,7 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
       {scheme.note && <p className="small muted">{scheme.note}</p>}
       {day.warmup && (
         <details className="card">
-          <summary>Aquecimento</summary>
+          <summary><Icon name="flame" size={16} /> Aquecimento <Icon name="chevron" size={16} className="chev" /></summary>
           <p className="small">{day.warmup}</p>
         </details>
       )}
@@ -127,7 +143,15 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
                   {pres.sets} × {ex.repMin}-{ex.repMax} · RIR {pres.rir} · <Icon name="timer" size={12} /> {Math.round((ex.restSec / 60) * 10) / 10} min
                 </div>
               </div>
-              <span className="pill">{pe.primaryMuscle}</span>
+              <button
+                type="button"
+                className="ex-open"
+                aria-label={`Como fazer ${le.name}`}
+                onClick={() => setSheet(infoFor(pe, le.name))}
+              >
+                <DemoThumb data={data} name={le.name} size={52} />
+                <span className="play-dot"><Icon name="play" size={9} /></span>
+              </button>
             </div>
             {le.substitutedFrom && <p className="small muted">No lugar de {le.substitutedFrom}</p>}
             <div className={`target ${sug.kind}`}>
@@ -195,7 +219,7 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
                 </button>
               </div>
             ))}
-            <div className="row wrap" style={{ marginTop: 8 }}>
+            <div className="ex-tools">
               <button
                 type="button"
                 className="ghost icon small"
@@ -208,9 +232,12 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
                   <Icon name="minus" size={14} /> série
                 </button>
               )}
+              <button type="button" className="ghost icon small" onClick={() => setSheet(infoFor(pe, le.name))}>
+                <Icon name="info" size={14} /> Como fazer
+              </button>
               {pe.substitutes.length > 0 && (
                 <select
-                  style={{ width: "auto", flex: 1, padding: "7px 8px" }}
+                  aria-label="Trocar exercício"
                   value=""
                   onChange={(e) => {
                     const v = e.target.value;
@@ -232,11 +259,6 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
                 </select>
               )}
             </div>
-            <details>
-              <summary><Icon name="info" size={14} style={{ verticalAlign: -2 }} /> Execução e porquê</summary>
-              <p className="small">{pe.technique}</p>
-              <p className="small muted">{pe.why}</p>
-            </details>
             <input
               style={{ marginTop: 8 }}
               placeholder="Observação (dor, pegada, aparelho...)"
@@ -304,6 +326,7 @@ export function Workout({ data, update, plan, draft }: { data: AppData; update: 
           <button onClick={() => setRestEnd(null)} aria-label="Fechar timer"><Icon name="close" size={16} /></button>
         </div>
       )}
+      {sheet && <ExerciseSheet data={data} info={sheet} onClose={closeSheet} />}
     </div>
   );
 }

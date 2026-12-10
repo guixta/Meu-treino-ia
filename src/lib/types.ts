@@ -175,6 +175,13 @@ export interface MemoryNote {
   source: "usuario" | "coach";
 }
 
+/** Lembretes de treino (exportados para o calendário do celular). */
+export interface Reminders {
+  days: number[]; // 0 = domingo … 6 = sábado
+  time: string; // "HH:MM"
+  alertMin: number; // minutos de antecedência do alerta
+}
+
 export interface AppData {
   version: 1;
   profile: Profile | null;
@@ -186,4 +193,7 @@ export interface AppData {
   bodyWeights: { date: string; kg: number }[];
   settings: Settings;
   draft: Session | null; // treino em andamento (sobrevive se fechar o app)
+  /** nome do exercício (normalizado) → id no catálogo de demonstrações ("" = sem correspondência) */
+  demos: Record<string, string>;
+  reminders: Reminders;
 }

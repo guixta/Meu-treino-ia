@@ -427,3 +427,37 @@ export async function testConnection(data: AppData): Promise<{ model: string; ms
   const fellBack = (msg.usage.iterations ?? []).some((it) => it.type === "fallback_message");
   return { model: msg.model, ms: Math.round(performance.now() - t0), fellBack, reply: parsed.message };
 }
+
+// ---------------------------------------------------------------- demonstrações
+
+const DEMO_SCHEMA = obj({
+  matches: {
+    type: "array",
+    items: obj({
+      name: { ...str, description: "Nome do exercício exatamente como recebido" },
+      catalogId: { ...str, description: 'id do catálogo com o MESMO movimento e equipamento, ou "" se nenhum for equivalente' },
+    }),
+  },
+});
+
+/** Associa nomes de exercícios (em português) às demonstrações do catálogo. */
+export async function matchDemos(data: AppData, names: string[]): Promise<{ matches: { name: string; catalogId: string }[]; validIds: Set<string> }> {
+  const catalog = (await import("../data/exercise-catalog.json")).default as [string, string, string, string][];
+  const c = client(data);
+  const list = catalog.map(([id, , equip]) => `${id} (${equip || "-"})`).join("\n");
+  const stream = c.beta.messages.stream({
+    ...baseParams(data, "low"),
+    max_tokens: 16000,
+    system:
+      "Você associa nomes de exercícios de musculação em português a ids de um catálogo em inglês. " +
+      "Só associe quando for o mesmo movimento com o mesmo equipamento (ou variação visualmente idêntica). " +
+      'Na dúvida, use "". Nunca invente ids.\n\nCatálogo (id (equipamento)):\n' + list,
+    output_config: { effort: "low", format: { type: "json_schema", schema: DEMO_SCHEMA as Record<string, unknown> } },
+    messages: [{ role: "user", content: `Exercícios:\n${names.map((n) => `- ${n}`).join("\n")}` }],
+  });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === "refusal" || msg.stop_reason === "max_tokens") throw new Error("Não foi possível buscar as demonstrações.");
+  const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  const parsed = JSON.parse(text) as { matches: { name: string; catalogId: string }[] };
+  return { matches: parsed.matches, validIds: new Set(catalog.map(([id]) => id)) };
+}

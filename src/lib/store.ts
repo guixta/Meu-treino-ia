@@ -20,6 +20,8 @@ export function emptyData(): AppData {
     bodyWeights: [],
     settings: { apiKey: "", model: "claude-opus-5-5" },
     draft: null,
+    demos: {},
+    reminders: { days: [], time: "18:00", alertMin: 15 },
   };
 }
 

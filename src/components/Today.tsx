@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { adherence, blockProgress, goalProgress, liftTrends, trainedDaysThisWeek, weeklyStats } from "../lib/analytics.ts";
 import { effectivePrescription, lastPerformance, nextDay, schemeFor, sessionTonnage, suggestNext, weekDoneDays } from "../lib/progression.ts";
 import { activePlan, blockFinished } from "../lib/store.ts";
+import { isReminderDay } from "../lib/reminders.ts";
 import type { AppData, Plan, PlanDay } from "../lib/types.ts";
 import { Ring, Sparkline, StripedProgress } from "./charts.tsx";
 import { Icon } from "./icons.tsx";
 import { PlanGenerator } from "./PlanGenerator.tsx";
 import { buildDraft, Workout } from "./Workout.tsx";
+import { DemoThumb, ExerciseSheet, type ExerciseInfo } from "./ExerciseSheet.tsx";
 import type { Update } from "./ui.tsx";
 
 type GoTo = (tab: "semana" | "perfil" | "coach" | "painel") => void;
@@ -72,6 +74,10 @@ export function Today({ data, update, goTo }: { data: AppData; update: Update; g
   const plan = activePlan(data);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [showList, setShowList] = useState(false);
+  const [sheet, setSheet] = useState<ExerciseInfo | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const todayIso = new Date().toDateString();
+  const reminderToday = isReminderDay(data.reminders) && !data.sessions.some((x) => new Date(x.startedAt).toDateString() === todayIso);
 
   if (data.draft && plan && data.draft.planId === plan.id) {
     return <Workout data={data} update={update} plan={plan} draft={data.draft} />;
@@ -140,7 +146,7 @@ export function Today({ data, update, goTo }: { data: AppData; update: Update; g
             <div className="spread" style={{ alignItems: "flex-start" }}>
               <div style={{ minWidth: 0 }}>
                 <span className="tag">
-                  {day.id === next?.id ? "Treino de hoje" : "Treino escolhido"} · S{plan.currentWeek}/{plan.totalWeeks}
+                  {day.id === next?.id ? (reminderToday ? `Hoje é dia de treino · ${data.reminders.time}` : "Próximo treino") : "Treino escolhido"} · S{plan.currentWeek}/{plan.totalWeeks}
                   {scheme.isDeload ? " · deload" : ""}
                 </span>
                 <h2 className="quick-title">{day.name}</h2>
@@ -215,7 +221,15 @@ export function Today({ data, update, goTo }: { data: AppData; update: Update; g
                 const s = suggestNext(ex, lastPerformance(data.sessions, ex), scheme);
                 return (
                   <li key={ex.id} className="ex-row">
-                    <div style={{ minWidth: 0 }}>
+                    <button
+                      type="button"
+                      className="ex-open"
+                      aria-label={`Como fazer ${ex.name}`}
+                      onClick={() => setSheet({ name: ex.name, primaryMuscle: ex.primaryMuscle, secondaryMuscles: ex.secondaryMuscles, technique: ex.technique, why: ex.why })}
+                    >
+                      <DemoThumb data={data} name={ex.name} size={42} />
+                    </button>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="ellipsis">{ex.name}</div>
                       <div className="small muted">
                         {p.sets} × {ex.repMin}-{ex.repMax} · {ex.primaryMuscle}
@@ -294,6 +308,7 @@ export function Today({ data, update, goTo }: { data: AppData; update: Update; g
           </div>
         </div>
       )}
+      {sheet && <ExerciseSheet data={data} info={sheet} onClose={closeSheet} />}
     </div>
   );
 }
