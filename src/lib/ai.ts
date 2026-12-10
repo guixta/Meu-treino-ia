@@ -395,3 +395,35 @@ ${buildContext(data)}`;
   if (msg.stop_reason === "refusal") return full || "Não consigo responder isso.";
   return full;
 }
+
+/**
+ * Teste rápido da integração: faz uma chamada mínima com exatamente os mesmos parâmetros
+ * das chamadas reais (streaming, fallback, effort e saída estruturada). Custa frações de centavo.
+ */
+export async function testConnection(data: AppData): Promise<{ model: string; ms: number; fellBack: boolean; reply: string }> {
+  const c = client(data);
+  const t0 = performance.now();
+  const stream = c.beta.messages.stream({
+    ...baseParams(data, "low"),
+    max_tokens: 4000,
+    output_config: {
+      effort: "low",
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          properties: { ok: { type: "boolean" }, message: { type: "string" } },
+          required: ["ok", "message"],
+          additionalProperties: false,
+        },
+      },
+    },
+    messages: [{ role: "user", content: 'Teste de conexão de um app de treino. Responda ok=true e uma frase curta de incentivo em português no campo "message".' }],
+  });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === "refusal") throw new Error("A API respondeu, mas recusou o teste.");
+  const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  const parsed = JSON.parse(text) as { ok: boolean; message: string };
+  const fellBack = (msg.usage.iterations ?? []).some((it) => it.type === "fallback_message");
+  return { model: msg.model, ms: Math.round(performance.now() - t0), fellBack, reply: parsed.message };
+}

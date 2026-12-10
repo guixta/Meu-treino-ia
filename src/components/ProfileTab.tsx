@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MODELS } from "../lib/ai.ts";
+import { friendlyError, MODELS, testConnection } from "../lib/ai.ts";
 import { emptyData, exportJson, importJson, uid } from "../lib/store.ts";
 import type { AppData } from "../lib/types.ts";
 import { EMPTY_PROFILE, ProfileForm } from "./ProfileForm.tsx";
@@ -10,6 +10,20 @@ export function ProfileTab({ data, update }: { data: AppData; update: Update }) 
   const [saved, setSaved] = useState(false);
   const [newMem, setNewMem] = useState("");
   const [key, setKey] = useState(data.settings.apiKey);
+  const [test, setTest] = useState<{ state: "idle" | "running" | "ok" | "error"; text: string }>({ state: "idle", text: "" });
+
+  async function runTest() {
+    setTest({ state: "running", text: "" });
+    try {
+      const r = await testConnection(data);
+      setTest({
+        state: "ok",
+        text: `Funcionando com ${r.model} em ${(r.ms / 1000).toFixed(1)} s${r.fellBack ? " (via modelo reserva)" : ""}. “${r.reply}”`,
+      });
+    } catch (err) {
+      setTest({ state: "error", text: friendlyError(err) });
+    }
+  }
 
   return (
     <div>
@@ -100,6 +114,15 @@ export function ProfileTab({ data, update }: { data: AppData; update: Update }) 
               Salvar chave
             </button>
             {data.settings.apiKey && <span className="pill ok" style={{ marginLeft: 10 }}>chave configurada</span>}
+            {data.settings.apiKey && (
+              <div style={{ marginTop: 14 }}>
+                <button onClick={runTest} disabled={test.state === "running"}>
+                  {test.state === "running" ? "Testando…" : "Testar conexão com a IA"}
+                </button>
+                {test.state === "ok" && <p className="small" style={{ color: "var(--good, #0aac23)", marginTop: 8 }}>✓ {test.text}</p>}
+                {test.state === "error" && <p className="small" style={{ color: "var(--bad, #e5484d)", marginTop: 8 }}>✗ {test.text}</p>}
+              </div>
+            )}
           </div>
 
           <div className="card">
